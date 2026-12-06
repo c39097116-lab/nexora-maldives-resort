@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NEXORA — Maldives Resort</title>
+<style>
+:root{color-scheme:dark;--bg:#06202b;--fg:#eafcff;--ac:#2ee6d0;--card:#0d3445;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden}
+#g{position:fixed;inset:0}
+#pn{padding:14px;max-width:900px;margin:auto}
+h1{font-size:20px;margin:6px 0}h2{font-size:15px;margin:14px 0 6px;color:var(--ac)}
+.card{background:var(--card);border-radius:12px;padding:10px;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+button{background:#14586f;color:var(--fg);border:0;border-radius:8px;padding:9px 12px;font-size:14px}
+button:active{background:var(--ac);color:#06202b}
+input[type=text]{background:#06202b;color:var(--fg);border:1px solid #2a6c82;border-radius:8px;padding:8px;min-width:0;flex:1}
+label{font-size:13px;display:flex;gap:6px;align-items:center}
+.s{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.s b{display:block;font-size:20px}
+.gl{font-size:13px;max-height:200px;overflow:auto}.gl div{display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-bottom:1px solid #1a4a5c}
+</style></head><body>
+<div id="g"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+<script>
+const CH=new BroadcastChannel('nexora');
+if(location.hash==='#panel')panel();else game();
+
+/* ================= GAME VIEW (OBS Browser Source) ================= */
+function game(){
+const C={run:true,rate:1,coin:1,day:240,max:40,rand:true};
+const G={},log=[],st={j:0,g:0,c:0,t:Date.now()};
+let S,P=.3,ov,wv,hud,lb,hint;
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+const iso=(x,y)=>({x:960+(x-y)*54,y:250+(x+y)*27});
+const D=(x0,y0,x1,y1,z=0)=>[iso(x0,y0),iso(x1,y0),iso(x1,y1),iso(x0,y1)].map(p=>({x:p.x,y:p.y-z}));
+const SP=[
+ {x:6,y:12.3,c:1,r:1},{x:8.5,y:12.3,c:1,r:1},{x:9,y:3.6,c:1,r:1,w:1},{x:11,y:4.4,c:1,r:1,w:1},
+ {x:5.6,y:3.4,c:2,r:1.5},{x:5.6,y:5.2,c:2,r:1.5},{x:5.3,y:10,c:2,r:1.5},
+ {x:10,y:14.6,c:1,r:1,w:1},{x:11.8,y:15,c:1,r:1,w:1},
+ {x:14.6,y:3.6,c:3,r:2},{x:14.6,y:7.6,c:3,r:2},{x:3.6,y:14.6,c:3,r:2},{x:7.6,y:14.6,c:3,r:2}];
+const COL=[0xff5a7a,0x4a8bff,0xffb02e,0x9a5bff,0x1fcf8a,0xff7ad0,0xf2f2f2];
+
+/* ---- TikTok adapter: принимает JSON-события от Node-моста (tiktok-live-connector) ---- */
+const Adapter={ws:null,ok:false,connect(u){try{this.ws&&this.ws.close();this.ws=new WebSocket(u);
+ this.ws.onopen=()=>this.ok=true;this.ws.onclose=()=>this.ok=false;
+ this.ws.onmessage=e=>{try{on(JSON.parse(e.data))}catch(x){}}}catch(x){}}};
+/* формат: {type:'chat',user,text} | {type:'gift',user,gift,count,diamonds} | {type:'leave',user} */
+function on(m){
+ if(m.type==='chat'&&/^\s*!join\b/i.test(m.text||''))join(m.user);
+ else if(m.type==='gift')gift(m.user,String(m.gift||''),m.count||1,m.diamonds||0);
+ else if(m.type==='leave')kick(m.user);}
+
+function create(){
+ S=this;
+ let g=S.add.graphics();g.fillStyle(0xffffff).fillCircle(4,4,4);g.generateTexture('dot',8,8);g.destroy();
+ g=S.add.graphics().setDepth(-10);g.fillGradientStyle(0x0b78a8,0x0b78a8,0x1fd0cf,0x1fd0cf).fillRect(0,0,1920,1080);
+ wv=S.add.graphics().setDepth(-9);
+ const L=S.add.graphics().setDepth(-8);
+ L.fillStyle(0x58ede0,.5).fillPoints(D(-2,-2,18,18),true);
+ L.fillStyle(0xd9c28c).fillPoints(D(.6,.6,13.4,13.4),true);
+ L.fillStyle(0xfaf0d2).fillPoints(D(1,1,13,13),true);
+ L.fillStyle(0xe9e2d0).fillPoints(D(7.2,1.2,12.8,5.8),true);
+ L.fillStyle(0xffffff).fillPoints(D(7.8,1.8,12.2,5.2),true);
+ L.fillStyle(0x35d6f0).fillPoints(D(8,2,12,5),true);
+ L.fillStyle(0x9ff8ff,.5).fillPoints(D(8.3,2.3,10,4),true);
+ const B=S.add.graphics().setDepth(-7);
+ const plank=(x0,y0,x1,y1)=>{B.fillStyle(0x9a6a3a).fillPoints(D(x0,y0,x1,y1),true);B.lineStyle(2,0x6b4522,.7);
+  for(let i=1;i<(x1-x0)*4;i++){const a=iso(x0+i/4,y0),b=iso(x0+i/4,y1);B.lineBetween(a.x,a.y,b.x,b.y)}};
+ [3.6,7.6].forEach(y=>{plank(13,y-.4,15.2,y+.4);plank(14.1,y-1.1,16.9,y+1.1)});
+ [3.6,7.6].forEach(x=>{B.fillStyle(0x9a6a3a).fillPoints(D(x-.4,13,x+.4,15.2),true);B.fillPoints(D(x-1.1,14.1,x+1.1,16.9),true)});
+ /* здания */
+ const box=(x,y,w,d,h,t,l,r)=>{const G2=S.add.graphics(),a=iso(x,y),b=iso(x+w,y),c=iso(x+w,y+d),e=iso(x,y+d),u=p=>({x:p.x,y:p.y-h});
+  G2.fillStyle(l).fillPoints([e,c,u(c),u(e)],true);G2.fillStyle(r).fillPoints([c,b,u(b),u(c)],true);
+  G2.fillStyle(t).fillPoints([u(a),u(b),u(c),u(e)],true);G2.setDepth(c.y);return G2};
+ const roof=(x,y,w,d,h,rh,col)=>{const G2=S.add.graphics(),a=iso(x-.2,y-.2),b=iso(x+w+.2,y-.2),c=iso(x+w+.2,y+d+.2),e=iso(x-.2,y+d+.2),ap=iso(x+w/2,y+d/2),u=p=>({x:p.x,y:p.y-h});
+  G2.fillStyle(col).fillPoints([u(e),u(c),{x:ap.x,y:ap.y-h-rh}],true);G2.fillStyle(col-0x202020).fillPoints([u(c),u(b),{x:ap.x,y:ap.y-h-rh}],true);
+  G2.setDepth(c.y+1)};
+ const sign=(x,y,z,t)=>S.add.text(iso(x,y).x,iso(x,y).y-z,t,{fontSize:'24px',fontStyle:'bold',color:'#fff',stroke:'#0a3a4f',strokeThickness:6}).setOrigin(.5).setDepth(4000);
+ box(2,2,2.6,4,70,0xffffff,0xf4ead2,0xdccfae);roof(2,2,2.6,4,70,40,0xc99a52);sign(3.3,5,125,'RESTAURANT');
+ box(2,9,2,2,46,0xffffff,0xf4ead2,0xdccfae);roof(2,9,2,2,46,36,0xc99a52);sign(3,10.5,100,'COCKTAIL BAR');
+ [[15.5,3],[15.5,7],[3,15.5],[7,15.5]].forEach(([x,y])=>{box(x,y,1.4,1.4,52,0xffffff,0xf7eedb,0xe2d4b4);roof(x,y,1.4,1.4,52,34,0xb8863f)});
+ [[5.4,11.8],[6.6,11.8],[7.8,11.8],[9,11.8]].forEach(([x,y],i)=>{box(x,y,.7,1.4,7,pick([0xff7a7a,0x66c8ff,0xffffff]),0xe8e8e8,0xcfcfcf);
+  const um=S.add.graphics(),p=iso(x+.3,y+.4);um.fillStyle(0xff4d6d).fillPoints([{x:p.x-30,y:p.y-52},{x:p.x+30,y:p.y-52},{x:p.x,y:p.y-78}],true);um.lineStyle(3,0xffffff).lineBetween(p.x,p.y-52,p.x,p.y-8);um.setDepth(p.y+2)});
+ /* пальмы */
+ [[12.6,10],[12.6,12.4],[1.5,7.3],[1.6,12.3],[6.2,1.4],[9.5,6.7],[4.6,7.6],[12.7,1.6]].forEach(([x,y])=>{
+  const p=iso(x,y),t=S.add.graphics().setPosition(p.x,p.y).setDepth(p.y);
+  t.lineStyle(10,0x7a4f26).beginPath().moveTo(0,0).lineTo(10,-50).lineTo(6,-96).strokePath();
+  for(let k=0;k<7;k++){const a=k*.9,tx=6+Math.cos(a)*78,ty=-96+Math.sin(a)*30+26;
+   t.fillStyle(k%2?0x1f9d55:0x2bbf6a).fillPoints([{x:6,y:-96},{x:6+Math.cos(a-.35)*42,y:-96+Math.sin(a-.35)*16-14},{x:tx,y:ty},{x:6+Math.cos(a+.35)*42,y:-96+Math.sin(a+.35)*16-14}],true)}
+  S.tweens.add({targets:t,angle:{from:-2,to:2},duration:rnd(2000,3200),yoyo:true,repeat:-1,ease:'Sine.inOut'})});
+ /* HUD */
+ const ts={fontSize:'30px',fontStyle:'bold',color:'#fff',stroke:'#0a3a4f',strokeThickness:6};
+ S.add.text(40,28,'NEXORA · MALDIVES RESORT',ts).setDepth(6000);
+ hud=S.add.text(40,76,'',{...ts,fontSize:'24px'}).setDepth(6000);
+ lb=S.add.text(1880,28,'',{...ts,fontSize:'22px',align:'right'}).setOrigin(1,0).setDepth(6000);
+ hint=S.add.text(960,1030,'Напиши  !join  в чат TikTok LIVE — и стань гостем курорта',{...ts,fontSize:'30px'}).setOrigin(.5).setDepth(6000);
+ S.tweens.add({targets:hint,alpha:.55,duration:1200,yoyo:true,repeat:-1});
+ ov=S.add.rectangle(960,540,1920,1080,0,0).setDepth(5000);
+ S.time.addEvent({delay:1000,loop:true,callback:()=>CH.postMessage({type:'state',guests:Object.values(G).map(u=>({n:u.n,c:Math.floor(u.coins),r:Math.floor(u.rating)})),st,log,C,ws:Adapter.ok,run:C.run})});
+ S.time.addEvent({delay:20000,loop:true,callback:()=>{if(C.run&&C.rand&&Math.random()<.6)ev(pick(['dolphins','yacht','fireworks']))}});
+}
+
+const K=[[0,0x0b1240,.55],[.18,0xff9a5a,.25],[.28,0xffffff,0],[.66,0xffffff,0],[.76,0xff6a30,.3],[.86,0x0b1240,.55],[1,0x0b1240,.55]];
+function tint(p){let i=0;while(K[i+1][0]<p)i++;const a=K[i],b=K[i+1],f=(p-a[0])/(b[0]-a[0]),CC=Phaser.Display.Color,
+ c=CC.Interpolate.ColorWithColor(CC.ValueToColor(a[1]),CC.ValueToColor(b[1]),100,f*100);return[CC.GetColor(c.r,c.g,c.b),a[2]+(b[2]-a[2])*f]}
+
+function update(t,d){
+ const dt=Math.min(d/1000,.1);
+ wv.clear();
+ for(let i=0;i<28;i++){const y0=i*42;wv.lineStyle(3,0xffffff,.12+.07*Math.sin(i+t/900));wv.beginPath();
+  for(let x=0;x<=1920;x+=40){const y=y0+Math.sin(x/90+t/600+i)*7;x?wv.lineTo(x,y):wv.moveTo(x,y)}wv.strokePath()}
+ const e=.3*Math.sin(t/700);wv.lineStyle(7,0xffffff,.35+e*.5).strokePoints(D(.5+e*.1,.5+e*.1,13.5-e*.1,13.5-e*.1),true);
+ if(C.run)P=(P+dt/C.day)%1;
+ const[c,a]=tint(P);ov.setFillStyle(c,a);
+ const h=P*24;hud.setText(`${String(Math.floor(h)).padStart(2,'0')}:${String(Math.floor(h%1*60)).padStart(2,'0')}   👥 ${Object.keys(G).length}`);
+ const top=Object.values(G).sort((a,b)=>b.rating-a.rating).slice(0,5);
+ lb.setText('🏆 ТОП ГОСТЕЙ\n'+(top.map((u,i)=>`${i+1}. ${u.n}  ★${Math.floor(u.rating/10)}  💰${Math.floor(u.coins)}`).join('\n')||'— пока пусто —'));
+ for(const u of Object.values(G))tick(u,dt,t);
+}
+
+/* ---- гости ---- */
+function body(b,col){b.clear();b.fillStyle(0,.28).fillEllipse(0,0,30,11);b.fillStyle(0xf0b98a).fillRect(-7,-14,5,14).fillRect(2,-14,5,14);
+ b.fillStyle(col).fillRoundedRect(-10,-36,20,24,6);b.fillStyle(0xf0b98a).fillCircle(0,-46,10);b.fillStyle(0x3a2412).fillRect(-10,-58,20,8).fillCircle(0,-52,10).fillStyle(0xf0b98a).fillCircle(0,-45,9)}
+function join(n){
+ if(!n||G[n]||Object.keys(G).length>=C.max)return;
+ const c=S.add.container(0,0),b=S.add.graphics(),au=S.add.graphics(),rp=S.add.graphics();
+ body(b,pick(COL));
+ const tx=S.add.text(0,-82,n,{fontSize:'20px',fontStyle:'bold',color:'#fff',backgroundColor:'#0a2a3acc',padding:{x:8,y:3}}).setOrigin(.5);
+ c.add([au,b,rp,tx]);
+ const u={n,c,b,au,rp,x:rnd(6,8),y:rnd(7,9),coins:100,rating:0,boost:0,acc:0,t:0,path:[],st:'walk',sp:null};
+ G[n]=u;st.j++;go(u);banner('🌴 '+n+' прибыл на курорт!',true);
+}
+function kick(n){const u=G[n];if(!u)return;u.c.destroy();delete G[n]}
+const gc=p=>p.x>13.5?{x:13,y:p.y}:p.y>13.5?{x:p.x,y:13}:null;
+function go(u){const s=pick(SP);u.path=[];const a=gc(u),b=gc(s);if(a)u.path.push(a);if(b)u.path.push(b);u.path.push(s);u.sp=s;u.st='walk'}
+function add(u,n){if(!u)return;u.coins+=n;st.c+=n}
+function float(x,y,t,col){const f=S.add.text(x,y,t,{fontSize:'24px',fontStyle:'bold',color:col,stroke:'#000',strokeThickness:4}).setOrigin(.5).setDepth(7000);
+ S.tweens.add({targets:f,y:y-50,alpha:0,duration:1400,onComplete:()=>f.destroy()})}
+function tick(u,dt,t){
+ const p=iso(u.x,u.y),sp=u.sp;u.c.setPosition(p.x,p.y).setDepth(p.y);
+ const wet=u.st==='act'&&sp&&sp.w||u.y>13.6&&!(sp&&sp.c===3);
+ u.b.y=wet?10:(u.st==='walk'?-Math.abs(Math.sin(t/110))*5:0);
+ u.rp.clear();if(wet){u.rp.fillStyle(0x8ff3ff,.7).fillEllipse(0,4,40+Math.sin(t/200)*4,14);u.rp.lineStyle(2,0xffffff,.7).strokeEllipse(0,4,52+Math.sin(t/160)*6,18)}
+ u.au.clear();if(u.boost>0){u.boost-=dt;u.au.fillStyle(0xffd23f,.25+.15*Math.sin(t/150)).fillCircle(0,-30,38+Math.sin(t/120)*3)}
+ if(!C.run)return;
+ if(u.st==='walk'){const q=u.path[0];if(!q){u.st='act';u.t=rnd(7,15);return}
+  const dx=q.x-u.x,dy=q.y-u.y,L=Math.hypot(dx,dy),s=2.3*C.rate*dt;
+  if(L<s)u.path.shift();else{u.x+=dx/L*s;u.y+=dy/L*s;u.b.scaleX=dx-dy<0?-1:1}
+ }else{u.t-=dt;u.acc+=dt;
+  if(u.acc>=2){u.acc=0;const m=u.boost>0?2:1,a=Math.round(sp.c*C.coin*m);add(u,a);u.rating+=sp.r*m*.5;float(p.x,p.y-110,'+'+a+' 💰','#ffe27a')}
+  if(u.t<=0)go(u)}
+}
+
+/* ---- события ---- */
+function banner(m,small){const t=S.add.text(960,small?250:160,m,{fontSize:small?'34px':'56px',fontStyle:'bold',color:'#fff',stroke:'#0a4a6a',strokeThickness:10}).setOrigin(.5).setDepth(8000).setAlpha(0);
+ S.tweens.add({targets:t,alpha:1,y:t.y+30,duration:500,hold:small?1500:3000,yoyo:true,onComplete:()=>t.destroy()})}
+function fireworks(){for(let i=0;i<9;i++)S.time.delayedCall(i*350,()=>{
+ const e=S.add.particles(rnd(300,1600),rnd(120,520),'dot',{speed:{min:80,max:280},lifespan:1300,scale:{start:1.4,end:0},tint:[0xff5a7a,0xffd23f,0x4af0ff,0xb36bff],gravityY:120,emitting:false}).setDepth(7500);
+ e.explode(45);S.time.delayedCall(1600,()=>e.destroy())})}
+function dolphins(){for(let i=0;i<3;i++)S.time.delayedCall(i*900,()=>{
+ const g=S.add.graphics();g.fillStyle(0x7fa3b8).fillEllipse(0,0,70,24).fillTriangle(-8,-8,10,-8,-2,-32).fillTriangle(-34,0,-58,-14,-58,12);g.fillStyle(0xdfeaf0).fillEllipse(6,6,50,10);
+ const x0=rnd(900,1500),y0=rnd(880,1020),o={v:0};
+ S.tweens.add({targets:o,v:1,duration:1700,onUpdate:()=>{g.x=x0-o.v*320;g.y=y0-Math.sin(o.v*Math.PI)*130;g.rotation=Math.PI+Math.cos(o.v*Math.PI)*.9;g.setDepth(g.y+300)},onComplete:()=>g.destroy()})})}
+function yacht(){const g=S.add.graphics();g.fillStyle(0xffffff).fillPoints([{x:-110,y:-10},{x:130,y:-10},{x:90,y:26},{x:-90,y:26}],true).fillRect(-60,-48,100,38);
+ g.fillStyle(0x3aa8d8).fillRect(-50,-40,22,14).fillRect(-20,-40,22,14).fillRect(10,-40,22,14);g.fillStyle(0xd4a017).fillRect(-110,-4,240,5);
+ g.setPosition(-220,rnd(80,140)).setDepth(3000);S.tweens.add({targets:g,x:2150,duration:16000,onComplete:()=>g.destroy()})}
+function ev(n){if(n==='dolphins'){banner('🐬 Дельфины у берега!',true);dolphins()}
+ else if(n==='yacht'){banner('🛥️ VIP-яхта проходит мимо',true);yacht()}
+ else if(n==='fireworks'){banner('🎆 Праздничный салют!',true);fireworks()}
+ else if(n==='sunset'){P=.7}
+ else if(n==='galaxy'){banner('🌌 GALAXY PARTY!');fireworks();for(const u of Object.values(G)){add(u,50);u.rating+=5}}}
+function gift(user,name,cnt,dia){
+ st.g++;log.unshift({t:Date.now(),u:user,n:name,c:cnt,d:dia});log.length=Math.min(log.length,30);
+ join(user);const u=G[user],k=name.toLowerCase();
+ if(dia>=1000){banner('💎 '+user+' — ВЕЛИКОЛЕПНЫЙ ПОДАРОК!');yacht();fireworks();add(u,1000);if(u){u.rating+=20;u.boost=120}}
+ else if(k==='galaxy'){ev('galaxy');banner('🌌 GALAXY от '+user,true)}
+ else if(k==='gg'){if(u){u.boost=60;u.rating+=3}banner('✨ '+user+': бонус GG ×2 на минуту',true)}
+ else if(k==='rose'){add(u,100*cnt);if(u)float(u.c.x,u.c.y-120,'+'+100*cnt+' 🌹','#ff9ab0')}
+ else add(u,Math.max(10,dia*cnt*10));
+}
+
+/* ---- команды от панели ---- */
+CH.onmessage=e=>{const m=e.data;if(!S||!m.cmd)return;
+ if(m.cmd==='run')C.run=m.v;else if(m.cmd==='cfg')C[m.k]=m.v;else if(m.cmd==='ev')on(m.m);
+ else if(m.cmd==='event')ev(m.n);else if(m.cmd==='kick')kick(m.u);else if(m.cmd==='coins')add(G[m.u],m.n);
+ else if(m.cmd==='ws')Adapter.connect(m.url);else if(m.cmd==='clear')Object.keys(G).forEach(kick)};
+
+new Phaser.Game({type:Phaser.AUTO,parent:'g',width:1920,height:1080,backgroundColor:'#0b78a8',
+ scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},scene:{create,update}});
+}
+
+/* ================= STREAMER PANEL (#panel) ================= */
+function panel(){
+ document.body.style.overflow='auto';
+ window.S=o=>CH.postMessage(o);
+ const sl=(l,k,mn,mx,stp,v)=>`<label>${l}<input type=range min=${mn} max=${mx} step=${stp} value=${v} oninput="S({cmd:'cfg',k:'${k}',v:+this.value})"></label>`;
+ document.body.innerHTML=`<div id=pn><h1>🌴 NEXORA · Панель стримера</h1>
+ <div id=sg class=card>Нет сигнала от Game View. Откройте игру в другой вкладке/OBS (тот же адрес без #panel).</div>
+ <h2>Игра</h2><div class=card><div class=row>
+ <button onclick="S({cmd:'run',v:true})">▶ Запустить</button><button onclick="S({cmd:'run',v:false})">⏸ Остановить</button>
+ <button onclick="confirm('Удалить всех гостей?')&&S({cmd:'clear'})">🧹 Убрать всех гостей</button></div></div>
+ <h2>Статистика</h2><div class="card s" id=stt></div>
+ <h2>Настройки</h2><div class=card>
+ ${sl('Скорость гостей','rate',.5,3,.1,1)}${sl('Множитель монет','coin',1,10,1,1)}${sl('Сутки (сек)','day',60,900,10,240)}${sl('Макс. гостей','max',5,100,5,40)}
+ <label><input type=checkbox checked onchange="S({cmd:'cfg',k:'rand',v:this.checked})"> Случайные события</label></div>
+ <h2>События</h2><div class="card row">
+ <button onclick="S({cmd:'event',n:'galaxy'})">🌌 Galaxy Party</button><button onclick="S({cmd:'event',n:'dolphins'})">🐬 Дельфины</button>
+ <button onclick="S({cmd:'event',n:'yacht'})">🛥️ Яхта</button><button onclick="S({cmd:'event',n:'fireworks'})">🎆 Салют</button><button onclick="S({cmd:'event',n:'sunset'})">🌅 Закат</button></div>
+ <h2>Подключение TikTok LIVE</h2><div class=card><div class=row><input type=text id=wu value="ws://localhost:8787"><button onclick="S({cmd:'ws',url:wu.value})">Подключить</button></div>
+ <div id=wst style="font-size:13px;margin-top:6px"></div></div>
+ <h2>Тест (эмуляция — не TikTok)</h2><div class=card><div class=row><input type=text id=tu value="test_guest">
+ <button onclick="T('join')">!join</button></div><div class=row>
+ <button onclick="T('Rose',1,1)">🌹 Rose</button><button onclick="T('GG',1,1)">GG</button><button onclick="T('Galaxy',1,1000-1)">Galaxy</button><button onclick="T('Universe',1,34999)">💎 Big</button></div></div>
+ <h2>Гости</h2><div class="card gl" id=gl></div>
+ <h2>Подарки</h2><div class="card gl" id=gf></div></div>`;
+ window.T=(n,c,d)=>S({cmd:'ev',m:n==='join'?{type:'chat',user:tu.value,text:'!join'}:{type:'gift',user:tu.value,gift:n,count:c,diamonds:d}});
+ let last=0;
+ CH.onmessage=e=>{const m=e.data;if(m.type!=='state')return;last=Date.now();sg.textContent=m.run?'🟢 Игра работает':'⏸ Игра остановлена';
+  const up=Math.floor((Date.now()-m.st.t)/60000);
+  stt.innerHTML=`<div><b>${m.guests.length}</b>гостей</div><div><b>${m.st.j}</b>входов</div><div><b>${m.st.g}</b>подарков</div><div><b>${m.st.c}</b>монет</div>`;
+  wst.textContent=m.ws?'🟢 Мост TikTok подключён':'⚪ Мост не подключён';
+  gl.innerHTML=m.guests.sort((a,b)=>b.r-a.r).map(g=>`<div><span>${g.n} · ★${Math.floor(g.r/10)} · 💰${g.c}</span><span><button onclick="S({cmd:'coins',u:'${g.n}',n:100})">+100</button> <button onclick="S({cmd:'kick',u:'${g.n}'})">✕</button></span></div>`).join('')||'Гостей нет';
+  gf.innerHTML=m.log.map(l=>`<div><span>${new Date(l.t).toLocaleTimeString()} · ${l.u}</span><span>${l.n} ×${l.c}</span></div>`).join('')||'Подарков пока нет'};
+}
+</script></body></html>
